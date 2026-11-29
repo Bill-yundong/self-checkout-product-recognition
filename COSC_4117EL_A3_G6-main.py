@@ -26,23 +26,28 @@ was reviewed and tested by the group; this use is also acknowledged in the
 report.
 
 Data: the public Freiburg Groceries Dataset (Jund et al., 2016,
-arXiv:1611.05799). Six of its 25 classes are used (cereal, chips, juice, milk,
-soda, water), with 30 hand-picked single-product photos per class stored in
-raw/freiburg/. Two more classes, umbrella and water_bottle (a reusable bottle
-for drinking water), are not in Freiburg and are collected with the webcam
-only (collect command, all three splits). Optional webcam images can be added
-to the other classes as well.
+arXiv:1611.05799). Five of its 25 classes are used (cereal, juice, milk, soda,
+water), with 30 hand-picked single-product photos per class stored in
+raw/freiburg/ (the 30 Freiburg chips photos are kept there but not used). Two more classes, umbrella and water_bottle (a reusable steel
+bottle for drinking water), are not in Freiburg: for each, 30 single-object
+crops were taken from a Roboflow dataset (portable umbrella v1; Water Bottle
+Detection v1, steel_bottle boxes only; both CC BY 4.0) and stored in
+raw/roboflow/, with credits in raw/roboflow/attribution.csv. The chips class
+uses 30 Lay's bag photos from a Roboflow Lay's dataset (CC BY 4.0), and
+soda adds 12 Coca-Cola bottle photos from Wikimedia Commons (free licences,
+credits in raw/commons/attribution.csv). Optional webcam images (collect command) can be
+added to any class.
 
 Workflow (run COSC_4117EL_A3_G6-setup.py first):
     1. Prepare data:     python COSC_4117EL_A3_G6-main.py prepare
        (optional webcam) python COSC_4117EL_A3_G6-main.py collect --class-name soda --split train --num 20
     2. Train ResNet18:   python COSC_4117EL_A3_G6-main.py train
     3. Evaluate:         python COSC_4117EL_A3_G6-main.py evaluate
-    4. Live demo:        python COSC_4117EL_A3_G6-main.py realtime
+    4. Live demo:        python COSC_4117EL_A3_G6-main.py realtime            (add --record to save a video)
     Bonus (YOLO):
     5. Train YOLOv8-cls: python COSC_4117EL_A3_G6-main.py train-yolo
     6. Evaluate YOLO:    python COSC_4117EL_A3_G6-main.py evaluate --model yolo
-    7. Live demo YOLO:   python COSC_4117EL_A3_G6-main.py realtime --model yolo
+    7. Live demo YOLO:   python COSC_4117EL_A3_G6-main.py realtime --model yolo   (add --record to save a video)
     8. Compare models:   python COSC_4117EL_A3_G6-main.py compare
 
 Keys in webcam windows: 'c' capture, 'a' toggle auto-capture, 's' save a
@@ -83,6 +88,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 DATA_DIR = PROJECT_ROOT / "dataset"        # dataset/<split>/<class>/*.jpg|png
 OUTPUT_DIR = PROJECT_ROOT / "outputs"
 FREIBURG_DIR = PROJECT_ROOT / "raw" / "freiburg"   # Freiburg images/<CLASS>/
+ROBOFLOW_DIR = PROJECT_ROOT / "raw" / "roboflow"   # [NEW] cropped Roboflow images/<CLASS>/
+COMMONS_DIR = PROJECT_ROOT / "raw" / "commons"     # [NEW] Wikimedia Commons images/<CLASS>/
 
 # [MODIFIED] The sample used three generic classes (class1..class3). We use
 # eight classes: six retail products from the Freiburg Groceries Dataset plus
@@ -101,17 +108,28 @@ CLASS_NAMES = [
     "water",
     "water_bottle",
 ]
-# [NEW] Where the public images of each class come from: (file-name prefix,
-# folder). Classes missing here (umbrella, water_bottle) have webcam images only.
+# [NEW] Where the public images of each class come from: a list of
+# (file-name prefix, folder) pairs. umbrella and water_bottle use 30 object
+# crops each from two Roboflow datasets, and chips uses 30 Lay's bag photos
+# (mostly yellow Lay's Classic) from a third (all CC BY 4.0; credits in raw/roboflow/attribution.csv).
+# The Freiburg chips photos are kept in raw/freiburg/CHIPS but no longer used;
+# add ("freiburg", FREIBURG_DIR / "CHIPS") back to the list to mix both again.
+# soda adds 12 freely licensed Coca-Cola bottle photos from Wikimedia Commons
+# (credits in raw/commons/attribution.csv), because the 18 mixed-brand Freiburg
+# training images alone led the live demo to call a cola bottle "water".
+# Webcam images from the collect command can still be added to any class.
 CLASS_SOURCES = {
-    "cereal": ("freiburg", FREIBURG_DIR / "CEREAL"),
-    "chips": ("freiburg", FREIBURG_DIR / "CHIPS"),
-    "juice": ("freiburg", FREIBURG_DIR / "JUICE"),
-    "milk": ("freiburg", FREIBURG_DIR / "MILK"),
-    "soda": ("freiburg", FREIBURG_DIR / "SODA"),
-    "water": ("freiburg", FREIBURG_DIR / "WATER"),
+    "cereal": [("freiburg", FREIBURG_DIR / "CEREAL")],
+    "chips": [("roboflow", ROBOFLOW_DIR / "CHIPS")],
+    "juice": [("freiburg", FREIBURG_DIR / "JUICE")],
+    "milk": [("freiburg", FREIBURG_DIR / "MILK")],
+    "soda": [("freiburg", FREIBURG_DIR / "SODA"), ("commons", COMMONS_DIR / "SODA")],
+    "water": [("freiburg", FREIBURG_DIR / "WATER")],
+    "umbrella": [("roboflow", ROBOFLOW_DIR / "UMBRELLA")],
+    "water_bottle": [("roboflow", ROBOFLOW_DIR / "WATER_BOTTLE")],
 }
-PUBLIC_PREFIXES = sorted({prefix for prefix, _ in CLASS_SOURCES.values()})
+PUBLIC_PREFIXES = sorted({prefix for sources in CLASS_SOURCES.values() for prefix, _ in sources})
+MAX_IMAGES_PER_CLASS = 30  # [NEW] keeps every class at 18/6/6 even when it has two sources
 SPLIT_MANIFEST = OUTPUT_DIR / "public_data_split.csv"
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 SPLITS = ["train", "val", "test"]
@@ -253,7 +271,8 @@ def prepare_public_data(args: argparse.Namespace) -> None:
     """
     if args.val + args.test >= 1:
         raise ValueError("--val plus --test must be below 1.")
-    missing = [str(folder) for _, folder in CLASS_SOURCES.values() if not folder.exists()]
+    missing = [str(folder) for sources in CLASS_SOURCES.values()
+               for _, folder in sources if not folder.exists()]
     if missing:
         raise FileNotFoundError("Missing source folders (see README, step 2): " + ", ".join(missing))
 
@@ -265,10 +284,23 @@ def prepare_public_data(args: argparse.Namespace) -> None:
                 (DATA_DIR / split / class_name).mkdir(parents=True, exist_ok=True)
             print(f"{class_name:<14}{'webcam only':<14}  (use the collect command)")
             continue
-        prefix, source_dir = CLASS_SOURCES[class_name]
-        files = sorted(p for p in source_dir.glob("*") if p.suffix.lower() in IMAGE_SUFFIXES)
-        if not files:
-            raise FileNotFoundError(f"No images found in {source_dir}.")
+        sources = CLASS_SOURCES[class_name]
+        files = []  # (prefix, path) pairs from every source of this class
+        for prefix, source_dir in sources:
+            found = sorted(p for p in source_dir.glob("*") if p.suffix.lower() in IMAGE_SUFFIXES)
+            if not found:
+                raise FileNotFoundError(f"No images found in {source_dir}.")
+            files += [(prefix, p) for p in found]
+        if len(files) > MAX_IMAGES_PER_CLASS:
+            # Keep every image of the added (smaller) sources and fill the rest
+            # with a fixed random sample of the first source, so the class stays
+            # the same size as the others.
+            first_prefix = sources[0][0]
+            extra = [f for f in files if f[0] != first_prefix]
+            main = [f for f in files if f[0] == first_prefix]
+            keep = max(0, MAX_IMAGES_PER_CLASS - len(extra))
+            main = random.Random(f"{RANDOM_SEED}-{class_name}-cap").sample(main, keep)
+            files = sorted(main + extra, key=lambda f: (f[0], f[1].name))
         random.Random(f"{RANDOM_SEED}-{class_name}").shuffle(files)
         n_test = round(len(files) * args.test)
         n_val = round(len(files) * args.val)
@@ -281,11 +313,12 @@ def prepare_public_data(args: argparse.Namespace) -> None:
             for old_prefix in PUBLIC_PREFIXES:  # remove earlier public-data copies
                 for old in target_dir.glob(f"{old_prefix}_*"):
                     old.unlink()
-            for path in split_files:
+            for prefix, path in split_files:
                 target = target_dir / f"{prefix}_{path.name.lower()}"
                 shutil.copy2(path, target)
                 manifest.append([split, class_name, prefix, path.name, target.name])
-        print(f"{class_name:<14}{prefix:<14}{len(parts['train']):>7}"
+        source_label = "+".join(prefix for prefix, _ in sources)
+        print(f"{class_name:<14}{source_label:<14}{len(parts['train']):>7}"
               f"{len(parts['val']):>7}{len(parts['test']):>7}")
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -385,12 +418,17 @@ def build_transforms(train: bool) -> transforms.Compose:
     and logos on the packaging, which never appear mirrored at a checkout.
     [NEW] Random resized crop and colour jitter simulate different placements,
     distances and lighting.
+    [NEW] Products at a checkout lie in any direction (a bag of chips flat on
+    its side, a bottle lying down), while the public photos are almost all
+    upright. The 90/180/270-degree turns are added as fixed copies by
+    build_rotated_dataset(), shared with YOLO so both models get the same
+    training images; here only a small random tilt is added on top.
     """
     if train:
         return transforms.Compose([
             transforms.Resize((IMAGE_SIZE, IMAGE_SIZE)),
             transforms.RandomResizedCrop(IMAGE_SIZE, scale=(0.8, 1.0), ratio=(0.9, 1.1)),
-            transforms.RandomRotation(12),
+            transforms.RandomRotation(20),
             transforms.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.15),
             transforms.ToTensor(),
             transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
@@ -424,7 +462,9 @@ def build_dataloaders(batch_size: int) -> tuple[DataLoader, DataLoader, list[str
         if not (DATA_DIR / split).exists():
             raise FileNotFoundError(f"Missing {DATA_DIR / split}. Run setup and collect images first.")
         check_class_folders(split)
-    train_set = datasets.ImageFolder(DATA_DIR / "train", build_transforms(train=True))
+    # [NEW] Train on the same rotated training set that YOLO uses (see
+    # build_rotated_dataset), so both models see exactly the same images.
+    train_set = datasets.ImageFolder(build_rotated_dataset() / "train", build_transforms(train=True))
     val_set = datasets.ImageFolder(DATA_DIR / "val", build_transforms(train=False))
     if train_set.classes != val_set.classes:
         raise ValueError("Class folders in dataset/train and dataset/val must match.")
@@ -897,6 +937,39 @@ def realtime(args: argparse.Namespace) -> None:
 # ---------------------------------------------------------------------------
 # Bonus: YOLO comparison
 # ---------------------------------------------------------------------------
+def build_rotated_dataset() -> Path:
+    """[NEW] Copy dataset/ to outputs/rotated_dataset/, adding 90/180/270-degree
+    copies of each training image (144 photos -> 576 training images).
+
+    Products lie in any direction at a checkout, but the public photos are
+    almost all upright. Ultralytics' classification training has no rotation
+    setting, so the turns are stored as copies, and BOTH ResNet18 and
+    YOLOv8n-cls train on this same folder for a fair comparison. Validation
+    and test images are copied unchanged.
+    """
+    target = OUTPUT_DIR / "rotated_dataset"
+    if target.exists():
+        shutil.rmtree(target)
+    for split in SPLITS:
+        for class_dir in sorted((DATA_DIR / split).iterdir()):
+            if not class_dir.is_dir():
+                continue
+            out_dir = target / split / class_dir.name
+            out_dir.mkdir(parents=True, exist_ok=True)
+            for path in sorted(class_dir.iterdir()):
+                if path.suffix.lower() not in IMAGE_SUFFIXES:
+                    continue
+                shutil.copy2(path, out_dir / path.name)
+                if split == "train":
+                    with Image.open(path) as image:
+                        image = image.convert("RGB")
+                        for angle in (90, 180, 270):
+                            image.rotate(angle, expand=True).save(
+                                out_dir / f"{path.stem}_rot{angle}.jpg", quality=92)
+    print(f"Training data with rotated copies: {target}")
+    return target
+
+
 def train_yolo(args: argparse.Namespace) -> None:
     """[NEW] Fine-tune YOLOv8n-cls on the same dataset folders as ResNet18.
 
@@ -906,7 +979,8 @@ def train_yolo(args: argparse.Namespace) -> None:
     """
     YOLO = load_yolo()
     model = YOLO(args.weights)
-    model.train(data=str(DATA_DIR), epochs=args.epochs, imgsz=IMAGE_SIZE, batch=args.batch_size,
+    yolo_data = build_rotated_dataset()
+    model.train(data=str(yolo_data), epochs=args.epochs, imgsz=IMAGE_SIZE, batch=args.batch_size,
                 project=str(OUTPUT_DIR), name=YOLO_RUN_NAME, exist_ok=True, seed=RANDOM_SEED,
                 device=ultralytics_device(get_device(args.device)),
                 fliplr=0.0)  # no mirroring, same reason as for ResNet18
@@ -985,7 +1059,7 @@ def build_parser() -> argparse.ArgumentParser:
                                                a.auto, a.interval, a.delay, a.record))
 
     p = sub.add_parser("train", help="Train ResNet18 with transfer learning.")
-    p.add_argument("--epochs", type=int, default=15)
+    p.add_argument("--epochs", type=int, default=20)
     p.add_argument("--batch-size", type=int, default=8)
     p.add_argument("--lr", type=float, default=0.001)
     p.add_argument("--unfreeze-last-block", action="store_true",
@@ -1003,9 +1077,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("realtime", help="Run live webcam classification.")
     p.add_argument("--model", choices=["resnet", "yolo"], default="resnet")
     p.add_argument("--camera", type=int, default=0)
-    p.add_argument("--threshold", type=float, default=0.70)
-    p.add_argument("--smooth", type=int, default=5, help="Number of frames to average.")
-    p.add_argument("--min-change", type=float, default=0.08,
+    p.add_argument("--threshold", type=float, default=0.75)
+    p.add_argument("--smooth", type=int, default=10, help="Number of frames to average.")
+    p.add_argument("--min-change", type=float, default=0.06,
                    help="Fraction of changed pixels that counts as 'product present'.")
     p.add_argument("--no-presence", action="store_true",
                    help="Disable the empty-box check and always classify.")
@@ -1016,7 +1090,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("train-yolo", help="Bonus: train YOLOv8n-cls on the same dataset.")
     p.add_argument("--weights", default="yolov8n-cls.pt")
-    p.add_argument("--epochs", type=int, default=30)
+    p.add_argument("--epochs", type=int, default=20)
     p.add_argument("--batch-size", type=int, default=8)
     p.add_argument("--device", choices=DEVICE_CHOICES, default="auto",
                    help="auto picks CUDA, then Apple MPS, then CPU.")
