@@ -6,3 +6,7 @@ outputs/
 *.tar.gz
 .venv/
 *.pt
+.~*
+~$*
+backup_final_*/
+__pycache__/

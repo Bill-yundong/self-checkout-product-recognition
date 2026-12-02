@@ -1,0 +1,10 @@
+# Treat documents, media and model files as binary so git diff does not print their bytes
+*.pdf binary
+*.pptx binary
+*.docx binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.mp4 binary
+*.pt binary
+*.pth binary
