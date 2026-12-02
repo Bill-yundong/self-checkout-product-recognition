@@ -3,22 +3,22 @@
 COSC-4117EL-01 Artificial Intelligence, Fall 2026, Assignment 3, Group 6
 (Qingdong Wu, Yuhang Zhao)
 
-This project classifies six retail products, an umbrella and a reusable water bottle in real time from a webcam feed. It uses ResNet18 transfer learning and is built on the course sample code (`CNN_ResNet_Sample.py`). For the bonus part, it also compares ResNet18 against YOLOv8n-cls.
+This project classifies eight retail products (cereal, chips, juice, milk, soda, umbrella, bottled water and a reusable water bottle) in real time from a webcam feed. It uses ResNet18 transfer learning and is built on the course sample code (`CNN_ResNet_Sample.py`). For the bonus part, it also compares ResNet18 against YOLOv8n-cls.
 
 ## Product classes
 
 Classes are listed in alphabetical order, which is the order the model uses:
 
-| ID | Class | Freiburg folder |
+| ID | Class | Image source (folder in `raw/`) |
 |---|---|---|
-| 0 | `cereal` | `CEREAL` |
-| 1 | `chips` | `CHIPS` |
-| 2 | `juice` | `JUICE` |
-| 3 | `milk` | `MILK` |
-| 4 | `soda` | `SODA` |
-| 5 | `umbrella` | not in Freiburg: webcam images only |
-| 6 | `water` | `WATER` (bottled mineral water) |
-| 7 | `water_bottle` | not in Freiburg: webcam images only (reusable drinking-water bottle) |
+| 0 | `cereal` | Freiburg Groceries (`freiburg/CEREAL`) |
+| 1 | `chips` | Roboflow, Lay's chips (`roboflow/CHIPS`) |
+| 2 | `juice` | Freiburg Groceries (`freiburg/JUICE`) |
+| 3 | `milk` | Freiburg Groceries (`freiburg/MILK`) |
+| 4 | `soda` | Freiburg Groceries + Wikimedia Commons Coca-Cola photos (`freiburg/SODA`, `commons/SODA`) |
+| 5 | `umbrella` | Roboflow, portable umbrella (`roboflow/UMBRELLA`) |
+| 6 | `water` | Freiburg Groceries (`freiburg/WATER`, bottled mineral water) |
+| 7 | `water_bottle` | Roboflow, reusable water bottle (`roboflow/WATER_BOTTLE`) |
 
 ## Files
 
@@ -51,58 +51,40 @@ python COSC_4117EL_A3_G6-setup.py --skip-yolo     # skip the bonus YOLO package
 
 ## 2. Prepare the data
 
-The images come from the public **Freiburg Groceries Dataset** (Jund et al., 2016, [arXiv:1611.05799](https://arxiv.org/abs/1611.05799)). The full dataset has 25 classes and about 5,000 photos, most of them showing whole supermarket shelves.
+All images come from public sources and are stored in this repository under `raw/`, so no download or webcam collection is needed:
 
-For this project we kept 6 classes and hand-picked **30 photos per class (180 in total)** in which a single product is the clear subject, so they are closer to the one-product-in-the-box view of the live demo. These photos are stored in this repository under `raw/freiburg/<CLASS>/`, so no download is needed.
+- **Freiburg Groceries Dataset** (Jund et al., 2016, [arXiv:1611.05799](https://arxiv.org/abs/1611.05799)): hand-picked single-product photos for cereal, juice, milk, soda and water (`raw/freiburg/`).
+- **Roboflow Universe** (CC BY 4.0): Lay's chips ([mehar/lays-txw7q](https://universe.roboflow.com/mehar/lays-txw7q)), portable umbrella ([yuhang-zhao-jsipm/portable-umbrella-etxht-ia8lt](https://universe.roboflow.com/yuhang-zhao-jsipm/portable-umbrella-etxht-ia8lt)) and water bottle ([yuhang-zhao-jsipm/water-bottle-detection-b9fu2-maled](https://universe.roboflow.com/yuhang-zhao-jsipm/water-bottle-detection-b9fu2-maled)) (`raw/roboflow/`, see `raw/roboflow/attribution.csv`).
+- **Wikimedia Commons** (CC BY-SA / CC0): 12 Coca-Cola photos added to `soda` (`raw/commons/SODA`, author and link of each image in `raw/commons/attribution.csv`; downloaded with `fetch_commons_images.py`).
 
-Split them into train, validation and test sets. With only 30 images per class, a 60 / 20 / 20 split (18 / 6 / 6 per class, stratified, with a fixed seed per class) keeps the test set usable:
+`prepare` keeps 30 images per class and splits them 60 / 20 / 20 (18 / 6 / 6 per class, stratified, with a fixed seed per class):
 
 ```bash
 python COSC_4117EL_A3_G6-main.py prepare --val 0.2 --test 0.2
 ```
 
-Rerunning `prepare` is safe: copies of the public images from an earlier run are removed first, and webcam images are kept. The copied files are named `freiburg_*`. The exact split is saved in `outputs/public_data_split.csv`.
+The exact split is saved in `outputs/public_data_split.csv`. Before training, every training image is also saved as 90°, 180° and 270° rotated copies in `outputs/rotated_dataset/` (144 x 4 = 576 images). ResNet18 and YOLOv8n-cls are both trained on this same set.
 
-### Collect the webcam-only classes (required)
+### Optional: add webcam images
 
-`umbrella` and `water_bottle` have no public images, so all of their images are taken with the webcam. Use the same 18 / 6 / 6 counts as the other classes:
-
-```bash
-for c in umbrella water_bottle; do
-  python COSC_4117EL_A3_G6-main.py collect --class-name $c --split train --num 18 --auto --interval 2 --delay 5
-  python COSC_4117EL_A3_G6-main.py collect --class-name $c --split val   --num 6  --auto --interval 2 --delay 5
-  python COSC_4117EL_A3_G6-main.py collect --class-name $c --split test  --num 6  --auto --interval 2 --delay 5
-done
-```
-
-`train` stops with a clear message if any class has no images in a split.
-
-### Optional: add webcam images to the other classes
-
-Webcam images narrow the gap between the dataset photos and the live demo:
+The `collect` command can still save webcam images of the green box (keys: `c` capture one image, `a` toggle automatic capture, `q` quit), but the reported results do not use any webcam images:
 
 ```bash
 python COSC_4117EL_A3_G6-main.py collect --class-name soda --split train --num 20
 ```
 
-Place the product inside the green box. Only that region is saved, and the live demo classifies the same region.
-
-Keys:
-
-- `c`: capture one image
-- `a`: toggle automatic capture
-- `q`: quit
-
 ## 3. Train ResNet18
 
 ```bash
-python COSC_4117EL_A3_G6-main.py train
-python COSC_4117EL_A3_G6-main.py train --epochs 20 --unfreeze-last-block   # also fine-tune layer4
+python COSC_4117EL_A3_G6-main.py train --unfreeze-last-block
 ```
+
+This is the setting used in the report: the classifier (fc) is trained first, and layer4 is unfrozen at epoch 11 with the learning rate reduced to 0.0001. Without `--unfreeze-last-block`, only the fc layer is trained.
 
 Options:
 
-- `--epochs`: default 15
+- `--unfreeze-last-block`: fine-tune layer4 in the second half of training
+- `--epochs`: default 20
 - `--batch-size`: default 8
 - `--lr`: default 0.001
 
@@ -127,20 +109,22 @@ Outputs:
 ## 5. Real-time demo
 
 ```bash
-python COSC_4117EL_A3_G6-main.py realtime
-python COSC_4117EL_A3_G6-main.py realtime --camera 0 --threshold 0.70 --smooth 5
+python COSC_4117EL_A3_G6-main.py realtime            # live demo
+python COSC_4117EL_A3_G6-main.py realtime --record   # also save the window to outputs/recordings/*.mp4
 ```
 
-The demo shows the product name and confidence, the model latency and the FPS. Probabilities are averaged over the last `--smooth` frames. When the confidence is below `--threshold`, the box turns red and the customer is asked to reposition the product. Press `q` to quit.
+The defaults are the settings used in the demo videos: `--threshold 0.75`, `--smooth 10` and `--min-change 0.06` (empty-box check). Keep the green box empty for about a second at the start so the background can be recorded.
+
+The demo shows the product name and confidence, the model latency and the FPS. Probabilities are averaged over the last `--smooth` frames. When the confidence is below `--threshold`, the box turns red and the customer is asked to reposition the product. Keys: `s` save a screenshot, `b` record the empty background again, `q` quit.
 
 ## 6. Bonus: compare ResNet18 with YOLO
 
-YOLOv8n-cls is trained on the same `dataset/` folders, so no bounding-box annotation is needed and both models are tested on the same images.
+YOLOv8n-cls is trained on the same rotated training set (`outputs/rotated_dataset/`) for the same number of epochs, so no bounding-box annotation is needed and both models are tested on the same images.
 
 ```bash
-python COSC_4117EL_A3_G6-main.py train-yolo                 # --epochs 30 --batch-size 8
+python COSC_4117EL_A3_G6-main.py train-yolo                 # --epochs 20 --batch-size 8
 python COSC_4117EL_A3_G6-main.py evaluate --model yolo
-python COSC_4117EL_A3_G6-main.py realtime --model yolo
+python COSC_4117EL_A3_G6-main.py realtime --model yolo     # add --record to save a video
 python COSC_4117EL_A3_G6-main.py compare
 ```
 
@@ -158,11 +142,11 @@ Outputs:
 The video should show:
 
 - the setup
-- all six products
+- the products being recognized
 - live predictions with confidence and FPS
 - at least one low-confidence or misclassified case
 - the YOLO comparison
 
 ## Generative AI statement
 
-The initial code structure was drafted with Doubao. The code was then revised with Claude (Anthropic) to build it on the course sample and add the evaluation, smoothing and YOLO comparison. The group reviewed and tested all generated code. This use is acknowledged in the code comments and in the report, as the assignment requires.
+The initial code structure was drafted with Doubao. Claude (Anthropic) was then used to rebuild the code on the course sample and to write the data preparation, training, evaluation, real-time (empty-box check, smoothing, Unknown threshold, recording) and YOLO comparison parts. The group reviewed and tested all generated code. This use is acknowledged in the code comments and in the report, as the assignment requires.

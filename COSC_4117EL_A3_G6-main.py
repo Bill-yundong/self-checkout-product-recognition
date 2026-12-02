@@ -41,7 +41,7 @@ added to any class.
 Workflow (run COSC_4117EL_A3_G6-setup.py first):
     1. Prepare data:     python COSC_4117EL_A3_G6-main.py prepare
        (optional webcam) python COSC_4117EL_A3_G6-main.py collect --class-name soda --split train --num 20
-    2. Train ResNet18:   python COSC_4117EL_A3_G6-main.py train
+    2. Train ResNet18:   python COSC_4117EL_A3_G6-main.py train --unfreeze-last-block
     3. Evaluate:         python COSC_4117EL_A3_G6-main.py evaluate
     4. Live demo:        python COSC_4117EL_A3_G6-main.py realtime            (add --record to save a video)
     Bonus (YOLO):
