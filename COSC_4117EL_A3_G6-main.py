@@ -15,15 +15,12 @@ Provenance tags used in the comments below:
     [MODIFIED]  logic from the sample that was changed, with the reason
     [NEW]       added by Group 6 for this project
 
-Generative AI acknowledgement: the initial code structure was drafted with
-Doubao. Claude (Anthropic) was then used to rebuild the code on top of the
-course sample (fixing the class-order and region-of-interest issues) and to
-write the data preparation (prepare), hands-free collection (--auto), training
-and evaluation code (metrics, confusion matrix, latency), the real-time
-adaptations (empty-box check, smoothing, Unknown threshold), the --device,
-screenshot and --record options, and the YOLO comparison. All generated code
-was reviewed and tested by the group; this use is also acknowledged in the
-report.
+Generative AI acknowledgement: The initial code structure was drafted with Doubao. 
+Claude (Anthropic) was then used to rebuild the code on top of the course sample code, 
+to write the data preparation, training, evaluation and real-time parts (empty-box check, 
+smoothing, Unknown threshold, screenshots and recording), and the YOLOv8n-cls comparison, 
+and to help draft and edit this report. 
+All generated code and text were reviewed, tested and revised by the group members.
 
 Data: the public Freiburg Groceries Dataset (Jund et al., 2016,
 arXiv:1611.05799). Five of its 25 classes are used (cereal, juice, milk, soda,
